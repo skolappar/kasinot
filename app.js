@@ -150,8 +150,9 @@ function layout() {
     tabs.push({ id: m.id, x: x0 + i * (tabW + gap), y: pad + titleH, w: tabW, h: tabH, label: m.label });
   });
 
-  const stage = { x: pad, y: top, w: W - pad * 2, h: H - chartH - top - pad - 6 * s };
-  const chart = { x: pad, y: H - chartH - pad, w: W - pad * 2, h: chartH };
+  const foot = 16;                     // en rad under diagrammet för röstkrediten och Lgr22-märket
+  const stage = { x: pad, y: top, w: W - pad * 2, h: H - chartH - top - pad - foot - 6 * s };
+  const chart = { x: pad, y: H - chartH - pad - foot, w: W - pad * 2, h: chartH };
 
   const r = Math.min(stage.w * 0.13, stage.h * 0.16, 76 * s);
   const rr = Math.max(44, r);
@@ -493,7 +494,7 @@ function drawResultLine(L) {
   const scale = 1 + 0.18 * Math.sin(Math.min(1, age * 6) * Math.PI);
   ctx.save();
   ctx.globalAlpha = 1;
-  ctx.translate(st.x + st.w / 2, y);
+  ctx.translate(st.x + st.w / 2, y - 16 * s);   // ordet står ovanför knappens ring, inte i den
   ctx.scale(scale, scale);
   const px = fitText(item.name.toUpperCase(), st.w * 0.7, 30 * s, 'bold', 14);
   font(px, 'bold');
