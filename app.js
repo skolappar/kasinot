@@ -60,6 +60,7 @@ const G = {
   anim: null,          // {t0, dur, kind, result}
   result: null,        // {idx, at}
   done: false,
+  over: false,          // satt direkt efter tolfte draget – inget nytt drag, bara IGEN och ?
   help: false,          // förklaringsrutan om statistik
   guess: null,          // vald färg innan snurret (hjul)
   guessFresh: false,   // tryckt sedan förra snurret
@@ -537,7 +538,7 @@ function drawChart(L) {
   const counts = G.counts[G.mode];
   const total = counts.reduce((a, b) => a + b, 0);
   const max = Math.max(1, ...counts);
-  const bestIdx = counts.indexOf(Math.max(...counts));
+  const best = Math.max(...counts);
 
   const innerX = ch.x + 16 * s;
   const innerW = ch.w - 32 * s;
@@ -569,7 +570,7 @@ function drawChart(L) {
     ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fill();
     item.draw(cx, iconY, chipR);
 
-    if (total > 0 && i === bestIdx && counts[i] > 0) {
+    if (total > 0 && counts[i] === best && counts[i] > 0) {   // lika många: stjärna på alla
       star(cx, iconY - chipR - 7 * s, 7 * s, '#f2b630');   // tecknad stjärna, inte emoji
     }
 
@@ -585,8 +586,11 @@ function drawDone(L) {
   ctx.fillStyle = 'rgba(74,63,57,.45)';
   ctx.fillRect(0, 0, W, H);
 
+  // tolv drag kan vara blandade: en rad per maskin som barnet har använt
+  const played = MODES.filter((m) => G.counts[m.id].some((c) => c > 0));
+  const rows = played.length ? played : MODES.filter((m) => m.id === G.mode);
   const pw = Math.min(W - 40 * s, 460 * s);
-  const ph = Math.min(H - 60 * s, 400 * s);
+  const ph = Math.min(H - 60 * s, (400 + 56 * (rows.length - 1)) * s);
   const px = W / 2 - pw / 2, py = H / 2 - ph / 2;
   ctx.fillStyle = '#fffaf3';
   roundRect(px, py, pw, ph, 26 * s); ctx.fill();
@@ -597,12 +601,21 @@ function drawDone(L) {
   ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('DU LEKTE ' + G.rounds + ' RUNDOR!', W / 2, py + 46 * s);
 
-  const list = outcomeList();
-  const counts = G.counts[G.mode];
-  const order = counts.map((c, i) => [c, i]).sort((a, b) => b[0] - a[0]);
-  const top = order[0];
-  let line = 'Alla kom lika ofta!';
-  if (top[0] > 0) line = 'Oftast: ' + list[top[1]].name + ' – ' + top[0] + ' gånger';
+  let line = 'Stjärnan visar vad som kom oftast';
+  if (rows.length === 1) {
+    const list = outcomeList(rows[0].id);
+    const counts = G.counts[rows[0].id];
+    const best = Math.max(...counts);
+    const names = list.filter((it, i) => counts[i] === best).map((it) => it.name);
+    if (best === 0 || names.length === list.length) line = 'Alla kom lika ofta!';
+    else {
+      // lika många: nämn alla ("Röd och orange – 4 gånger var")
+      const low = names.map((n, i) => (i ? n.toLowerCase() : n));
+      const said = low.length === 1 ? low[0]
+        : low.slice(0, -1).join(', ') + ' och ' + low[low.length - 1];
+      line = 'Oftast: ' + said + ' – ' + best + (names.length > 1 ? ' gånger var' : ' gånger');
+    }
+  }
   const fpx = fitText(line, pw - 50 * s, 17 * s, 'normal', 12);
   font(fpx, 'normal');
   ctx.fillStyle = '#6b5b4d';
@@ -616,20 +629,29 @@ function drawDone(L) {
     : 'Sådant här kallas statistik!';
   ctx.fillText(gLine, W / 2, py + 112 * s);
 
-  // stapelrad med ikoner
-  const rowY = py + 140 * s;
-  const cw = Math.min((pw - 60 * s) / list.length, 54 * s);
-  list.forEach((item, i) => {
-    const cx = W / 2 + (i - (list.length - 1) / 2) * cw;
-    item.draw(cx, rowY, cw * 0.26);
-    font(12 * s, 'bold');
-    ctx.fillStyle = DIM; ctx.textBaseline = 'top';
-    ctx.fillText(String(counts[i]), cx, rowY + cw * 0.34);
-  });
-
   // igen-knapp (stor rund med cirkelpil)
   const br = Math.min(46 * s, pw * 0.13);
   const bx = W / 2, by = py + ph - br - 42 * s;
+
+  // en rad ikoner per maskin, med antalet under och en stjärna på det som kom oftast
+  const rowTop = py + 122 * s;
+  const rowH = Math.min(56 * s, (by - br * 1.12 - 6 * s - rowTop) / rows.length);
+  rows.forEach((m, k) => {
+    const list = outcomeList(m.id);
+    const counts = G.counts[m.id];
+    const best = Math.max(...counts);
+    const cw = Math.min((pw - 60 * s) / list.length, 54 * s);
+    const ir = Math.max(4 * s, Math.min(cw * 0.26, (rowH - 30 * s) / 2));
+    const rowY = rowTop + k * rowH + ir + 14 * s;
+    list.forEach((item, i) => {
+      const cx = W / 2 + (i - (list.length - 1) / 2) * cw;
+      item.draw(cx, rowY, ir);
+      if (best > 0 && counts[i] === best) star(cx, rowY - ir - 7 * s, 6 * s, '#f2b630');
+      font(12 * s, 'bold');
+      ctx.fillStyle = DIM; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.fillText(String(counts[i]), cx, rowY + ir + 4 * s);
+    });
+  });
   ctx.beginPath(); ctx.arc(bx, by, br * 1.12, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(111,191,133,.18)'; ctx.fill();
   ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2);
@@ -783,7 +805,7 @@ function rand(n) {
 }
 
 function startAnim() {
-  if (G.anim || G.done) return;
+  if (G.anim || G.done || G.over) return;
   const n = G.mode === 'hjul' ? WHEEL.length : G.mode === 'tarning' ? DICE.length : CARDS.length;
   const idx = rand(n);
   const dur = G.mode === 'hjul' ? 1500 : G.mode === 'tarning' ? 1100 : 900;
@@ -835,7 +857,10 @@ function finishAnim() {
     say(item.name + '!');
   }
   if (G.rounds >= 12) {
-    setTimeout(() => { G.done = true; say('Vad duktig du är!'); skolKlar(100); }, 700);
+    /* omgången är slut nu – bara sammanfattningen väntar en stund, så inget trettonde drag hinner in */
+    G.over = true;
+    skolKlar(100);
+    setTimeout(() => { G.done = true; say('Vad duktig du är!'); }, 700);
   }
 }
 
@@ -846,6 +871,7 @@ function reset() {
   G.result = null;
   G.anim = null;
   G.done = false;
+  G.over = false;
   G.guess = null;
   G.guessFresh = false;
   G.guessResult = null;
@@ -939,14 +965,20 @@ function onDown(e) {
   const h = hitTest(e.clientX, e.clientY);
   if (!h) return;
   if (G.help) {                      // förklaringen ligger överst
-    if (h.kind === 'helpclose') G.help = false;
+    if (h.kind === 'helpclose') {
+      G.help = false;
+      if (window.__rostStopp) window.__rostStopp();   // barnet går tillbaka: förklaringen tystnar
+    }
     return;
   }
   if (h.kind === 'info') {
     G.help = true;
     tone(520, 0.08, 0.08, 'triangle', 660);
+    say(HELP_SAY);                    // läses upp – barnen kan inte läsa än
     return;
   }
+  // omgången är slut: sammanfattningen ligger överst, bara IGEN (och ?) gör något
+  if (G.over && h.kind !== 'again') return;
   if (h.kind === 'tab') {
     if (G.mode !== h.id) {
       G.mode = h.id;
@@ -995,7 +1027,7 @@ window.__ko = {
       G.counts[G.mode][idx]++;
       G.rounds++; G.totalRounds++; G.stars++;
       G.result = { idx, at: performance.now() };
-      if (G.rounds >= 12) G.done = true;
+      if (G.rounds >= 12) G.done = G.over = true;
     }
     try { localStorage.setItem('kasinot-stjarnor', String(G.stars)); } catch (e) {}
     return window.__ko.state();
